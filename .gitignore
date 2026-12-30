@@ -1,0 +1,27 @@
+# Rust
+target/
+Cargo.lock
+
+# Node / Vite
+node_modules/
+dist/
+.vite/
+
+# Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/
+
+# Local secrets
+.env
+*.local
+*.env
+*.pem
+*.key
+secrets/
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
