@@ -2,6 +2,8 @@
   import { invoke } from '@tauri-apps/api/core'
   import { onMount } from 'svelte'
 
+  const isTauri = typeof (window as any).__TAURI_INTERNALS__ !== 'undefined'
+
   type ModelProvider = 'Ollama' | 'OpenAICompatible' | 'Anthropic' | 'OpenAI'
   type ProjectStatus = 'Active' | 'Paused' | 'Completed'
 
@@ -46,38 +48,40 @@
   let newProjectPath = ''
   let loading = false
   let statusMessage = ''
+  let expandedCards = new Set<string>()
 
   function stackBadgeClass(stack: string): string {
     switch (stack) {
       case 'Rust':
-        return 'bg-orange-500 text-orange-900'
+        return 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
       case 'Node':
-        return 'bg-green-500 text-green-900'
+        return 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
       case 'Python':
-        return 'bg-yellow-500 text-yellow-900'
+        return 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30'
       case 'Java':
-        return 'bg-red-500 text-red-900'
+        return 'bg-red-500/20 text-red-400 border border-red-500/30'
       case 'Go':
-        return 'bg-blue-500 text-blue-900'
+        return 'bg-blue-500/20 text-blue-400 border border-blue-500/30'
       default:
-        return 'bg-slate-600 text-slate-300'
+        return 'bg-slate-500/20 text-slate-400 border border-slate-500/30'
     }
   }
 
   function statusBadgeClass(status: string): string {
     switch (status) {
       case 'Active':
-        return 'bg-green-500 text-green-900'
+        return 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25'
       case 'Paused':
-        return 'bg-amber-500 text-amber-900'
+        return 'bg-amber-500/15 text-amber-400 border border-amber-500/25'
       case 'Completed':
-        return 'bg-purple-500 text-purple-900'
+        return 'bg-purple-500/15 text-purple-400 border border-purple-500/25'
       default:
-        return 'bg-slate-600 text-slate-300'
+        return 'bg-slate-500/15 text-slate-400 border border-slate-500/25'
     }
   }
 
   async function loadProjects() {
+    if (!isTauri) return
     try {
       const reg = await invoke<ProjectEntry[]>('load_registry')
       projects = reg
@@ -87,6 +91,7 @@
   }
 
   async function scanAndSaveProject(path: string) {
+    if (!isTauri) return
     try {
       loading = true
       statusMessage = 'Scanning project...'
@@ -105,6 +110,7 @@
   }
 
   async function deleteProject(id: string) {
+    if (!isTauri) return
     try {
       await invoke<void>('save_registry', {
         registry: { projects: projects.filter((p) => p.id !== id) },
@@ -118,6 +124,10 @@
   async function generateQueue() {
     if (!goalInput.trim()) {
       statusMessage = 'Please enter a goal'
+      return
+    }
+    if (!isTauri) {
+      statusMessage = 'Backend unavailable in browser preview'
       return
     }
     try {
@@ -176,6 +186,7 @@
   }
 
   async function loadModelConfig() {
+    if (!isTauri) return
     try {
       const cfg = await invoke<ModelConfig>('load_model_config')
       modelConfig = cfg
@@ -185,6 +196,7 @@
   }
 
   async function saveModelConfig() {
+    if (!isTauri) return
     try {
       await invoke<void>('save_model_config', { config: modelConfig })
       statusMessage = 'Model config saved'
@@ -193,67 +205,97 @@
     }
   }
 
+  function toggleCard(id: string) {
+    const next = new Set(expandedCards)
+    if (next.has(id)) {
+      next.delete(id)
+    } else {
+      next.add(id)
+    }
+    expandedCards = next
+  }
+
   onMount(async () => {
     await loadProjects()
     await loadModelConfig()
   })
 </script>
 
-<div class="app-shell">
-  <!-- Left Sidebar: Projects -->
-  <aside class="sidebar-left">
-    <div class="sidebar-header">
-      <h2 class="text-lg font-bold">Projects</h2>
-    </div>
-    <div class="sidebar-content space-y-3">
-      <div class="flex gap-2">
-        <input
-          id="new-project-path"
-          type="text"
-          placeholder="Project folder path..."
-          bind:value={newProjectPath}
-          class="flex-1 bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
-        />
-        <button
-          onclick={() => scanAndSaveProject(newProjectPath)}
-          disabled={loading || !newProjectPath.trim()}
-          class="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-3 py-2 text-sm rounded transition-colors"
-        >
-          {loading ? 'Scanning...' : 'Add Project'}
-        </button>
+<div class="flex flex-col h-screen bg-[#0d0f14] text-[#e4e6ec] font-sans overflow-hidden">
+  <!-- Top Header Bar -->
+  <header class="flex items-center justify-between px-5 py-3 border-b border-white/[0.07] bg-[#13161f] flex-shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2.5">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L2 7l10 5 10-5-10-5z" fill="#14b8a6" />
+          <path d="M2 17l10 5 10-5M2 12l10 5 10-5" stroke="#14b8a6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <h1 class="text-base font-semibold tracking-tight text-white">ForgeGate</h1>
       </div>
+      <span class="text-[11px] text-[#7d8590] font-mono">v0.1.0</span>
+    </div>
 
-      {#if statusMessage}
-        <div class="text-xs text-amber-400 bg-amber-900/20 border border-amber-700/30 rounded px-3 py-2 mb-3">
-          {statusMessage}
+    <div class="flex items-center gap-3">
+      {#if !isTauri}
+        <div class="flex items-center gap-2 text-xs text-[#7d8590] bg-[#f59e0b]/10 border border-[#f59e0b]/20 rounded-md px-3 py-1.5">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <span>Running in browser preview — launch via <code class="font-mono text-[#f59e0b]">tauri dev</code> for native backend</span>
+        </div>
+      {:else}
+        <div class="flex items-center gap-1.5 text-xs text-[#14b8a6] bg-[#14b8a6]/10 border border-[#14b8a6]/20 rounded-md px-3 py-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#14b8a6] animate-pulse"></span>
+          <span>Desktop Connected</span>
         </div>
       {/if}
 
-      {#if projects.length === 0}
-        <p class="text-xs text-slate-500 text-center py-4">No projects yet. Add a project folder path above.</p>
-      {:else}
-        <ul class="space-y-2">
+      {#if statusMessage}
+        <div class="text-xs text-[#f59e0b] bg-[#f59e0b]/10 border border-[#f59e0b]/20 rounded-md px-3 py-1.5 max-w-[400px] truncate">
+          {statusMessage}
+        </div>
+      {/if}
+    </div>
+  </header>
+
+  <!-- 3-Panel Grid -->
+  <div class="grid grid-cols-[260px_1fr_300px] h-[calc(100vh-52px)] overflow-hidden">
+    <!-- Left Sidebar: Projects -->
+    <aside class="flex flex-col border-r border-white/[0.07] bg-[#13161f] overflow-hidden min-w-0">
+      <div class="px-4 py-3 border-b border-white/[0.07] flex-shrink-0">
+        <h2 class="text-xs font-medium text-[#7d8590] uppercase tracking-wider">Projects</h2>
+      </div>
+
+      <div class="flex-1 overflow-y-auto px-3 py-3 space-y-2 min-w-0">
+        {#if projects.length === 0}
+          <div class="flex flex-col items-center justify-center py-8 text-center">
+            <div class="text-[#4a5260] text-sm mb-1">No projects yet</div>
+            <div class="text-[#4a5260] text-xs">Add a folder path below</div>
+          </div>
+        {:else}
           {#each projects as project}
-            <li class="project-item p-3 bg-slate-800 border border-slate-700 rounded">
-              <div class="flex justify-between items-start mb-1">
-                <span class="font-semibold text-slate-200">{project.name}</span>
-                <span class="text-xs px-2 py-0.5 rounded-full uppercase tracking-tighter {statusBadgeClass(project.status)}">
+            <div class="group rounded-md border border-white/[0.07] bg-[#0d0f14] p-3 hover:border-white/[0.12] transition-colors">
+              <div class="flex items-start justify-between gap-2 mb-1.5">
+                <span class="text-sm font-medium text-[#e4e6ec] truncate min-w-0">{project.name}</span>
+                <span class="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded {statusBadgeClass(project.status)} flex-shrink-0">
                   {project.status}
                 </span>
               </div>
-              <div class="text-xs text-slate-400 mb-1">{project.path}</div>
-              <div class="flex gap-2 mb-2">
-                <span class="text-xs px-2 py-0.5 rounded uppercase tracking-tighter {stackBadgeClass(project.stack)}">
+              <div class="text-[11px] font-mono text-[#4a5260] truncate mb-2">{project.path}</div>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded {stackBadgeClass(project.stack)}">
                   {project.stack}
                 </span>
                 {#if project.last_commit}
-                  <span class="text-xs text-slate-500 italic">{project.last_commit}</span>
+                  <span class="text-[10px] font-mono text-[#4a5260] truncate">{project.last_commit}</span>
                 {/if}
               </div>
               {#if project.gaps.length > 0}
-                <div class="flex gap-1 flex-wrap">
+                <div class="flex gap-1 flex-wrap mb-2">
                   {#each project.gaps as gap}
-                    <span class="text-xs bg-red-900/30 border border-red-800 text-red-400 px-2 py-0.5 rounded">
+                    <span class="text-[10px] bg-red-500/10 border border-red-500/20 text-red-400 px-1.5 py-0.5 rounded">
                       {gap}
                     </span>
                   {/each}
@@ -261,236 +303,245 @@
               {/if}
               <button
                 onclick={() => deleteProject(project.id)}
-                class="text-xs text-red-400 hover:text-red-300 underline decoration-red-900/50"
+                class="text-[10px] text-red-400/70 hover:text-red-400 transition-colors"
               >
                 Remove
               </button>
-            </li>
+            </div>
           {/each}
-        </ul>
-      {/if}
-    </div>
-  </aside>
-
-  <!-- Center Pane: Orchestration Workbench -->
-  <main class="workbench-center">
-    <div class="pane-header">
-      <h1 class="text-lg font-bold">Orchestration Workbench</h1>
-    </div>
-    <div class="pane-content space-y-4">
-      <div class="goal-input">
-        <label for="goal-input" class="block text-xs text-slate-400 mb-1">Goal</label>
-        <input
-          id="goal-input"
-          type="text"
-          placeholder="Enter orchestration goal..."
-          bind:value={goalInput}
-          class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
-        />
+        {/if}
       </div>
-      <div class="flex gap-2">
+
+      <!-- Add Project (below list) -->
+      <div class="flex-shrink-0 border-t border-white/[0.07] p-3 space-y-2">
+        <input
+          type="text"
+          placeholder="Project folder path..."
+          bind:value={newProjectPath}
+          class="w-full bg-[#0d0f14] border border-white/[0.07] rounded-md px-3 py-2 text-xs text-[#e4e6ec] placeholder-[#4a5260] focus:outline-none focus:border-[#14b8a6]/50 font-mono"
+        />
         <button
-          onclick={generateQueue}
-          disabled={loading || !goalInput.trim()}
-          class="bg-purple-600 hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 text-sm rounded transition-colors font-medium"
+          onclick={() => scanAndSaveProject(newProjectPath)}
+          disabled={loading || !newProjectPath.trim()}
+          class="w-full bg-[#14b8a6] hover:bg-[#0d9488] disabled:opacity-40 disabled:cursor-not-allowed text-[#0d0f14] text-xs font-medium px-3 py-2 rounded-md transition-colors"
         >
-          {loading ? 'Generating...' : 'Split into Prompt Queue'}
+          {loading ? 'Scanning...' : 'Add Project'}
         </button>
       </div>
+    </aside>
 
-      <div class="prompt-queue">
-        <h3 class="text-xs text-slate-400 mb-3">Prompt Queue ({promptCards.length})</h3>
-        {#if promptCards.length === 0}
-          <p class="text-xs text-slate-500 text-center py-4">Queue will appear here after splitting a goal.</p>
-        {:else}
-          <div class="space-y-3">
-            {#each promptCards as card}
-              <details class="card bg-slate-800 border border-slate-700 rounded overflow-hidden">
-                <summary class="flex justify-between items-center p-3 bg-slate-800/50 border-b border-slate-700 cursor-pointer hover:bg-slate-700">
-                  <span class="font-semibold text-slate-200">{card.title}</span>
-                  <span class="text-xs bg-slate-700 text-slate-300 px-2 py-0.5 rounded">
-                    {card.status}
-                  </span>
-                </summary>
-                <div class="p-4 space-y-3">
-                  <div>
-                    <span class="text-xs text-slate-400 uppercase tracking-wider block mb-1">Objective</span>
-                    <p class="text-sm text-slate-200">{card.objective}</p>
-                  </div>
-                  <div>
-                    <span class="text-xs text-slate-400 uppercase tracking-wider block mb-1">Allowed Paths</span>
-                    <div class="flex gap-2 flex-wrap text-sm text-slate-300">
-                      {#each card.allowed_paths as path}
-                        <span class="bg-slate-700 px-2 py-1 rounded text-xs border border-slate-600">{path}</span>
-                      {/each}
+    <!-- Center: Orchestration Workbench -->
+    <main class="flex flex-col bg-[#0d0f14] overflow-hidden min-w-0">
+      <div class="px-5 py-3 border-b border-white/[0.07] flex-shrink-0">
+        <h1 class="text-sm font-semibold text-[#e4e6ec]">Orchestration Workbench</h1>
+      </div>
+
+      <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div class="flex gap-2">
+          <input
+            type="text"
+            placeholder="Enter orchestration goal..."
+            bind:value={goalInput}
+            class="flex-1 bg-[#13161f] border border-white/[0.07] rounded-md px-3 py-2 text-sm text-[#e4e6ec] placeholder-[#4a5260] focus:outline-none focus:border-[#14b8a6]/50"
+          />
+          <button
+            onclick={generateQueue}
+            disabled={loading || !goalInput.trim()}
+            class="bg-[#14b8a6] hover:bg-[#0d9488] disabled:opacity-40 disabled:cursor-not-allowed text-[#0d0f14] text-sm font-medium px-4 py-2 rounded-md transition-colors whitespace-nowrap"
+          >
+            {loading ? 'Generating...' : 'Split into Prompt Queue'}
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-medium text-[#7d8590] uppercase tracking-wider">Prompt Queue</h3>
+            <span class="text-[11px] font-mono text-[#4a5260]">{promptCards.length}</span>
+          </div>
+
+          {#if promptCards.length === 0}
+            <div class="flex flex-col items-center justify-center py-12 text-center">
+              <div class="text-[#4a5260] text-sm mb-1">No prompt cards yet</div>
+              <div class="text-[#4a5260] text-xs">Enter a goal above and split</div>
+            </div>
+          {:else}
+            <div class="space-y-2">
+              {#each promptCards as card}
+                <div class="rounded-md border border-white/[0.07] bg-[#13161f] overflow-hidden">
+                  <button
+                    onclick={() => toggleCard(card.id)}
+                    class="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-white/[0.02] transition-colors"
+                  >
+                    <div class="flex items-center gap-3 min-w-0">
+                      <svg
+                        class="w-3 h-3 text-[#4a5260] transition-transform flex-shrink-0"
+                        class:rotate-90={expandedCards.has(card.id)}
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      >
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                      <span class="text-sm font-medium text-[#e4e6ec] truncate">{card.title}</span>
                     </div>
-                  </div>
-                  <div>
-                    <span class="text-xs text-slate-400 uppercase tracking-wider block mb-1">Acceptance Criteria</span>
-                    <ul class="list-disc list-inside text-sm text-slate-300 space-y-1">
-                      {#each card.acceptance_criteria as criterion}
-                        <li>{criterion}</li>
-                      {/each}
-                    </ul>
-                  </div>
-                  <div>
-                    <span class="text-xs text-slate-400 uppercase tracking-wider block mb-1">Verify Command</span>
-                    <div class="bg-slate-900 border border-slate-700 rounded px-3 py-2 text-sm font-mono text-slate-300 overflow-x-auto">
-                      {card.verify_command ?? '(none)'}
+                    <span class="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/[0.05] text-[#7d8590] flex-shrink-0">
+                      {card.status}
+                    </span>
+                  </button>
+
+                  {#if expandedCards.has(card.id)}
+                    <div class="px-4 py-3 border-t border-white/[0.07] space-y-3">
+                      <div>
+                        <div class="text-[10px] font-medium uppercase tracking-wider text-[#7d8590] mb-1">Objective</div>
+                        <p class="text-sm text-[#e4e6ec] leading-relaxed">{card.objective}</p>
+                      </div>
+                      <div>
+                        <div class="text-[10px] font-medium uppercase tracking-wider text-[#7d8590] mb-1">Allowed Paths</div>
+                        <div class="flex gap-1.5 flex-wrap">
+                          {#each card.allowed_paths as path}
+                            <span class="text-[11px] font-mono bg-[#0d0f14] border border-white/[0.07] text-[#14b8a6] px-2 py-0.5 rounded">
+                              {path}
+                            </span>
+                          {/each}
+                        </div>
+                      </div>
+                      {#if card.forbidden_paths.length > 0}
+                        <div>
+                          <div class="text-[10px] font-medium uppercase tracking-wider text-[#7d8590] mb-1">Forbidden Paths</div>
+                          <div class="flex gap-1.5 flex-wrap">
+                            {#each card.forbidden_paths as path}
+                              <span class="text-[11px] font-mono bg-[#0d0f14] border border-red-500/20 text-red-400 px-2 py-0.5 rounded">
+                                {path}
+                              </span>
+                            {/each}
+                          </div>
+                        </div>
+                      {/if}
+                      <div>
+                        <div class="text-[10px] font-medium uppercase tracking-wider text-[#7d8590] mb-1">Acceptance Criteria</div>
+                        <ul class="space-y-1">
+                          {#each card.acceptance_criteria as criterion}
+                            <li class="text-sm text-[#e4e6ec] flex gap-2">
+                              <span class="text-[#14b8a6] mt-0.5">•</span>
+                              <span>{criterion}</span>
+                            </li>
+                          {/each}
+                        </ul>
+                      </div>
+                      <div>
+                        <div class="text-[10px] font-medium uppercase tracking-wider text-[#7d8590] mb-1">Verify Command</div>
+                        <div class="bg-[#0d0f14] border border-white/[0.07] rounded px-3 py-2 text-[12px] font-mono text-[#e4e6ec] overflow-x-auto">
+                          {card.verify_command ?? '(none)'}
+                        </div>
+                      </div>
+                      <div>
+                        <button
+                          onclick={() => copyCardPrompt(card)}
+                          class="text-xs text-[#14b8a6] hover:text-[#0d9488] border border-[#14b8a6]/30 hover:border-[#14b8a6]/50 px-3 py-1.5 rounded-md transition-colors"
+                        >
+                          Copy Prompt
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <button
-                      onclick={() => copyCardPrompt(card)}
-                      class="bg-slate-600 hover:bg-slate-500 text-white px-3 py-1 text-xs rounded transition-colors"
-                    >
-                      Copy Prompt
-                    </button>
-                  </div>
+                  {/if}
                 </div>
-              </details>
-            {/each}
+              {/each}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Panel: Model Settings -->
+    <aside class="flex flex-col border-l border-white/[0.07] bg-[#13161f] overflow-hidden min-w-0">
+      <div class="px-4 py-3 border-b border-white/[0.07] flex-shrink-0">
+        <h2 class="text-xs font-medium text-[#7d8590] uppercase tracking-wider">Model Settings</h2>
+      </div>
+
+      <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+        <div class="space-y-1.5">
+          <label for="provider-select" class="text-[11px] font-medium text-[#7d8590] uppercase tracking-wider">Provider</label>
+          <select
+            id="provider-select"
+            bind:value={modelConfig.provider}
+            class="w-full bg-[#0d0f14] border border-white/[0.07] rounded-md px-3 py-2 text-sm text-[#e4e6ec] focus:outline-none focus:border-[#14b8a6]/50"
+          >
+            <option value="Ollama">Ollama (Local)</option>
+            <option value="OpenAICompatible">OpenAI-Compatible</option>
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="base-url" class="text-[11px] font-medium text-[#7d8590] uppercase tracking-wider">Base URL</label>
+          <input
+            id="base-url"
+            type="text"
+            placeholder="http://localhost:11434"
+            bind:value={modelConfig.base_url}
+            class="w-full bg-[#0d0f14] border border-white/[0.07] rounded-md px-3 py-2 text-sm text-[#e4e6ec] placeholder-[#4a5260] focus:outline-none focus:border-[#14b8a6]/50 font-mono"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="model-name" class="text-[11px] font-medium text-[#7d8590] uppercase tracking-wider">Model Name</label>
+          <input
+            id="model-name"
+            type="text"
+            placeholder="e.g. llama2, gpt-4o"
+            bind:value={modelConfig.model_name}
+            class="w-full bg-[#0d0f14] border border-white/[0.07] rounded-md px-3 py-2 text-sm text-[#e4e6ec] placeholder-[#4a5260] focus:outline-none focus:border-[#14b8a6]/50 font-mono"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="api-key-env-var" class="text-[11px] font-medium text-[#7d8590] uppercase tracking-wider">API Key Env Var</label>
+          <input
+            id="api-key-env-var"
+            type="text"
+            placeholder="e.g. OPENAI_API_KEY"
+            bind:value={modelConfig.api_key_env_var}
+            class="w-full bg-[#0d0f14] border border-white/[0.07] rounded-md px-3 py-2 text-sm text-[#e4e6ec] placeholder-[#4a5260] focus:outline-none focus:border-[#14b8a6]/50 font-mono"
+            title="Never store raw secrets. Only the environment variable name is stored."
+          />
+          <p class="text-[10px] text-[#4a5260] leading-relaxed">
+            Keys are read from environment at runtime — never stored in git-tracked files.
+          </p>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button
+            onclick={loadModelConfig}
+            disabled={loading}
+            class="flex-1 bg-white/[0.05] hover:bg-white/[0.08] disabled:opacity-40 text-[#e4e6ec] text-xs font-medium px-3 py-2 rounded-md border border-white/[0.07] transition-colors"
+          >
+            Load
+          </button>
+          <button
+            onclick={saveModelConfig}
+            disabled={loading}
+            class="flex-1 bg-[#14b8a6] hover:bg-[#0d9488] disabled:opacity-40 text-[#0d0f14] text-xs font-medium px-3 py-2 rounded-md transition-colors"
+          >
+            Save
+          </button>
+        </div>
+
+        {#if modelConfig.provider === 'Ollama'}
+          <div class="rounded-md border border-[#14b8a6]/20 bg-[#14b8a6]/5 p-3">
+            <div class="text-[10px] font-medium text-[#14b8a6] uppercase tracking-wider mb-1">Ollama (Local, Zero-Cost)</div>
+            <p class="text-[11px] text-[#7d8590] leading-relaxed">
+              Run <code class="font-mono text-[#14b8a6]">ollama serve</code> locally. No API key needed.
+            </p>
+          </div>
+        {:else}
+          <div class="rounded-md border border-[#f59e0b]/20 bg-[#f59e0b]/5 p-3">
+            <div class="text-[10px] font-medium text-[#f59e0b] uppercase tracking-wider mb-1">OpenAI-Compatible</div>
+            <p class="text-[11px] text-[#7d8590] leading-relaxed">
+              Set <code class="font-mono text-[#f59e0b]">OPENAI_API_KEY</code> in your shell environment.
+            </p>
           </div>
         {/if}
       </div>
-    </div>
-  </main>
-
-  <!-- Right Panel: Verifier & Model Settings -->
-  <aside class="sidebar-right">
-    <div class="sidebar-header">
-      <h2 class="text-lg font-bold">Verifier & Model Settings</h2>
-    </div>
-    <div class="sidebar-content space-y-4">
-      <div class="space-y-2">
-        <label for="provider-select" class="text-xs text-slate-400 block mb-1">Provider</label>
-        <select
-          id="provider-select"
-          bind:value={modelConfig.provider}
-          class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
-        >
-          <option value="Ollama">Ollama (BYOK)</option>
-          <option value="OpenAICompatible">OpenAI-Compatible</option>
-        </select>
-      </div>
-      <div class="space-y-2">
-        <label for="base-url" class="text-xs text-slate-400 block mb-1">Base URL</label>
-        <input
-          id="base-url"
-          type="text"
-          placeholder="http://localhost:11434"
-          bind:value={modelConfig.base_url}
-          class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
-        />
-      </div>
-      <div class="space-y-2">
-        <label for="model-name" class="text-xs text-slate-400 block mb-1">Model Name</label>
-        <input
-          id="model-name"
-          type="text"
-          placeholder="e.g. llama2, gpt-4o"
-          bind:value={modelConfig.model_name}
-          class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
-        />
-      </div>
-      <div class="space-y-2">
-        <label for="api-key-env-var" class="text-xs text-slate-400 block mb-1">API Key Env Var</label>
-        <input
-          id="api-key-env-var"
-          type="text"
-          placeholder="e.g. OPENAI_API_KEY"
-          bind:value={modelConfig.api_key_env_var}
-          class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-purple-500"
-          title="Never store raw secrets. Only the environment variable name is stored."
-        />
-      </div>
-
-      <div class="flex gap-2 mt-4">
-        <button
-          onclick={loadModelConfig}
-          disabled={loading}
-          class="flex-1 bg-slate-600 hover:bg-slate-500 disabled:opacity-50 text-white px-3 py-2 text-sm rounded transition-colors"
-        >
-          Load Config
-        </button>
-        <button
-          onclick={saveModelConfig}
-          disabled={loading}
-          class="flex-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white px-3 py-2 text-sm rounded transition-colors font-medium"
-        >
-          Save Config
-        </button>
-      </div>
-
-      <p class="text-xs text-slate-500 italic">
-        API keys are read from your environment at runtime — never stored in git-tracked files.
-      </p>
-    </div>
-  </aside>
+    </aside>
+  </div>
 </div>
-
-<style>
-  :global(.app-shell) {
-    display: grid;
-    grid-template-columns: 220px 1fr 240px;
-    gap: 0.75rem;
-    height: 100vh;
-    font-family: system-ui, -apple-system, sans-serif;
-    color: #e2e8f0;
-    background-color: #0f172a;
-  }
-
-  :global(.sidebar-left),
-  :global(.sidebar-right) {
-    background-color: #1e293b;
-    border-right: 1px solid #334155;
-    border-left: 1px solid #334155;
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
-  }
-
-  :global(.sidebar-header) {
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid #334155;
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: #94a3b8;
-  }
-
-  :global(.sidebar-content) {
-    flex: 1;
-    padding: 1rem;
-    overflow-y: auto;
-  }
-
-  :global(.workbench-center) {
-    background-color: #1e293b;
-    border-left: 1px solid #334155;
-    border-right: 1px solid #334155;
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
-  }
-
-  :global(.pane-header) {
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid #334155;
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: #f1f5f9;
-  }
-
-  :global(.pane-content) {
-    flex: 1;
-    padding: 1rem;
-    overflow-y: auto;
-  }
-
-  :global(.project-item) {
-    padding: 0.75rem;
-    border-bottom: 1px solid #334155;
-    color: #94a3b8;
-    font-size: 0.875rem;
-  }
-</style>
