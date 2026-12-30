@@ -1,0 +1,30 @@
+{
+  "productName": "ForgeGate",
+  "version": "0.1.0",
+  "identifier": "com.forgegate.app",
+  "build": {
+    "beforeDevCommand": "npm --prefix client run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm --prefix client run build",
+    "frontendDist": "../client/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "ForgeGate",
+        "width": 1280,
+        "height": 800,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": []
+  }
+}
