@@ -1,0 +1,19 @@
+{
+  "productName": "ForgeGate",
+  "version": "0.1.0",
+  "identifier": "com.forgegate.app",
+  "copyright": "Copyright (c) 2026 ForgeGate",
+  "build": "npm run build",
+  "devPath": "http://localhost:5173",
+  "frontendDist": "../client/dist",
+  "updater": false,
+  "allowlist": {
+    "all": false,
+    "default": true,
+    "custom": {
+      "shell": {
+        "open": true
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom dark slate variables */
+:root {
+  --sidebar-bg: #1e293b;
+  --sidebar-border: #334155;
+  --panel-bg: #1e293b;
+  --panel-border: #334155;
+  --text-primary: #f1f5f9;
+  --text-secondary: #64748b;
+  --accent: #a855f7;
+  --input-bg: #334155;
+  --input-border: #475569;
+}
+
+.dark {
+  --sidebar-bg: #0f172a;
+  --sidebar-border: #1e293b;
+  --panel-bg: #0f172a;
+  --panel-border: #1e293b;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --accent: #8b5cf6;
+}
